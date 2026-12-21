@@ -1,0 +1,44 @@
+# Points the cask at the newest Flotilla release.
+name: Update cask
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: update-cask
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the version and checksum
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 https://flotilla.wckd.gg/api/latest -o "$RUNNER_TEMP/latest.json"
+          version=$(jq -er .version "$RUNNER_TEMP/latest.json")
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected version"; exit 1; }
+          current=$(sed -nE 's/^  version "(.*)"$/\1/p' Casks/flotilla.rb)
+          if [ "$version" = "$current" ]; then echo "Already on $version"; exit 0; fi
+          if [ "$(printf '%s\n' "$version" "$current" | sort -V | tail -1)" != "$version" ]; then
+            echo "$version is older than $current"; exit 1
+          fi
+
+          curl -fsS --retry 3 "https://flotilla.wckd.gg/download/Flotilla-$version.dmg" -o "$RUNNER_TEMP/app.dmg"
+          expected=$(jq -er .dmg.sha512 "$RUNNER_TEMP/latest.json")
+          actual=$(openssl dgst -sha512 -binary "$RUNNER_TEMP/app.dmg" | base64 -w0)
+          [ "$actual" = "$expected" ] || { echo "The download doesn't match the release"; exit 1; }
+          sha=$(sha256sum "$RUNNER_TEMP/app.dmg" | cut -d' ' -f1)
+
+          sed -i -E "s/^  version \".*\"$/  version \"$version\"/; s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/flotilla.rb
+          grep -q "version \"$version\"" Casks/flotilla.rb
+          grep -q "sha256 \"$sha\"" Casks/flotilla.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Flotilla $version"
+          git push
