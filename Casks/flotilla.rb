@@ -1,6 +1,6 @@
 cask "flotilla" do
-  version "0.2.4"
-  sha256 "dfd595e24f2b8e601193b9d380366667fb99d1a8f68409e6391818a40d5c5945"
+  version "0.3.3"
+  sha256 "5eeed9ab6e7f627d58e32dc09bce14bfc1aac9a4157dfbe31c6d6196e6de0f1f"
 
   url "https://flotilla.wckd.gg/download/Flotilla-#{version}.dmg"
   name "Flotilla"
